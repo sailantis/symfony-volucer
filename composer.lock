@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fad604bba10937e661773b8a3c57fda8",
+    "content-hash": "7b3f4303cafc9c9c54936ea815f9dd89",
     "packages": [
         {
             "name": "psr/container",
@@ -161,11 +161,11 @@
         },
         {
             "name": "sailantis/volucer-worker",
-            "version": "0.4.2",
+            "version": "0.5.0",
             "dist": {
                 "type": "path",
                 "url": "../volucer-php-sdk",
-                "reference": "757f156d1fe7c273eeab1a7b84e52e4e5288c5c1"
+                "reference": "d2019ec1cce476834887da05646555efc0335713"
             },
             "require": {
                 "ext-hash": "*",
