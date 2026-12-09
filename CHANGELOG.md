@@ -6,9 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Version numbers follow `sailantis/volucer-worker`, and `dev-main` is aliased to
-`0.4.x-dev` to match.
+`0.7.x-dev` to match.
 
 ## [Unreleased]
+
+### Added
+
+- **gRPC support.** The same worker serves HTTP and gRPC calls, identifying gRPC by content type.
+  Register services in `grpc-services.php`. Handlers are resolved from the container and dispatched
+  by `sailantis/volucer-worker`'s `ServiceDispatcher`, which removes message framing, parses the
+  request into the method's `protoc`-generated class, and frames the reply.
+- `services_resetter` runs before each gRPC call, matching the per-request reset boundary in
+  `Kernel::handle()`. This resets request-scoped services before call handling and isolates each
+  call from state left by a preceding HTTP request.
+- Superglobals are cleared after each gRPC call, matching the cleanup performed after an HTTP
+  request.
+
+### Changed
+
+- Requires `sailantis/volucer-worker` `^0.7` for the dispatcher and shared registration loader.
+  Use `dev-main` until that release is tagged.
 
 ## [0.5.0] - 2026-12-02
 

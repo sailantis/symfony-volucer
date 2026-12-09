@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Sailantis\SymfonyVolucer;
 
+use Sailantis\SymfonyVolucer\Grpc\GrpcWorker;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\TerminableInterface;
+use Symfony\Contracts\Service\ResetInterface;
+use Volucer\Grpc\ServiceDispatcher;
 use Volucer\Request as VolucerRequest;
 use Volucer\Response as VolucerResponse;
 use Volucer\Worker;
@@ -41,28 +44,74 @@ use Throwable;
  * places, and PHP leaves both behind. So both are **cleared** after every request, exactly as
  * the Azera adapter does, and the session id is carried in and out explicitly because a worker's
  * SAPI does not write a `Set-Cookie` for free.
+ *
+ * ## gRPC
+ *
+ * The same loop answers gRPC calls, because volucer picks a protocol by content type rather than
+ * by a second process or port. `Kernel::handle()` is what arranges Symfony's per-request reset,
+ * and a call never goes through it, so the bridge runs `services_resetter` itself — before the
+ * call, which is the boundary `handle()` puts it on. The superglobals are cleared after it, as
+ * after a page.
  */
 final class WorkerRunner
 {
     private readonly RequestFactory $requests;
 
+    /** The gRPC half, built on first use so it can carry this runner's reset. */
+    private ?GrpcWorker $grpc = null;
+
     /**
-     * @param list<string>|null $trustedProxies
+     * @param list<string>|null      $trustedProxies
+     * @param ServiceDispatcher|null $grpcDispatcher The application's gRPC services, or null for a
+     *                                                worker that serves none.
+     * @param ResetInterface|null    $resetter `services_resetter`, when the container has one.
      */
     public function __construct(
         private readonly HttpKernelInterface $kernel,
         private readonly ?array $trustedProxies = null,
         ?RequestFactory $requests = null,
+        private readonly ?ServiceDispatcher $grpcDispatcher = null,
+        private readonly ?ResetInterface $resetter = null,
     ) {
         $this->requests = $requests ?? new RequestFactory();
     }
 
     /**
+     * The gRPC half, wired to this runner's reset.
+     *
+     * Null when the application registered no dispatcher.
+     *
+     * ## Why the resetter runs before a call, not after
+     *
+     * `Kernel::handle()` is what arranges Symfony's per-request reset: it sets a flag, and
+     * `services_resetter` actually runs at the start of the *next* request inside `boot()`. A call
+     * never goes through `handle()`, so the bridge places the reset itself — before the call, on
+     * the same boundary — which is also what keeps a mixed worker correct, because a page that
+     * left a `kernel.reset`-able service holding state is cleaned before the call reads it.
+     */
+    public function grpc(): ?GrpcWorker
+    {
+        if ($this->grpcDispatcher === null) {
+            return null;
+        }
+
+        return $this->grpc ??= new GrpcWorker(
+            $this->grpcDispatcher,
+            $this->resetter === null ? null : fn (): mixed => $this->resetter->reset(),
+        );
+    }
+
+    /**
      * Serve requests until the server closes the channel.
+     *
+     * A gRPC call is identified by its content type, so both protocols share this one loop; the
+     * registration below only decides who answers a call.
      */
     public function run(?Worker $worker = null): void
     {
         $worker ??= Worker::connect();
+
+        $this->grpc()?->register($worker);
 
         $worker->run(function (VolucerRequest $request, Worker $worker): VolucerResponse {
             try {

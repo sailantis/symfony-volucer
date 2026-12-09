@@ -7,6 +7,7 @@ namespace Sailantis\SymfonyVolucer\DependencyInjection;
 use Sailantis\SymfonyVolucer\WorkerRunner;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
+use Volucer\Grpc\ServiceDispatcher;
 
 /**
  * The bundle's configuration.
@@ -22,6 +23,9 @@ final class Configuration implements ConfigurationInterface
      * The service id the extension registers, so the extension and the tests agree on one name.
      */
     public const RUNNER = WorkerRunner::class;
+
+    /** The gRPC dispatcher the runner reads its services from. */
+    public const DISPATCHER = ServiceDispatcher::class;
 
     public function getConfigTreeBuilder(): TreeBuilder
     {
